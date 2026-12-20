@@ -123,8 +123,9 @@ if page == "Home":
         else:
             st.info("No buses have been added yet.")
 
-    except Exception:
+    except Exception as e:
         st.error("Unable to load bus information.")
+        st.caption(str(e))
 
     st.divider()
 
@@ -151,7 +152,6 @@ elif page == "Search Bus":
 
     st.header("🔍 Search Bus")
 
-    # Search form
     with st.form("passenger_search_form"):
 
         bus_number = st.text_input(
@@ -164,7 +164,6 @@ elif page == "Search Bus":
             use_container_width=True
         )
 
-    # Search database
     if search_clicked:
 
         if bus_number.strip():
@@ -187,14 +186,15 @@ elif page == "Search Bus":
                     st.session_state.searched_bus = None
                     st.session_state.search_message = "not_found"
 
-            except Exception:
+            except Exception as e:
                 st.session_state.searched_bus = None
                 st.session_state.search_message = "error"
+                st.error(str(e))
 
         else:
+            st.session_state.searched_bus = None
             st.session_state.search_message = "empty"
 
-    # Display search messages
     if st.session_state.search_message == "not_found":
         st.warning("Bus not found. Please check the bus number.")
 
@@ -204,7 +204,6 @@ elif page == "Search Bus":
     elif st.session_state.search_message == "empty":
         st.warning("Please enter a bus number.")
 
-    # Display saved bus information
     if st.session_state.searched_bus:
 
         bus = st.session_state.searched_bus
@@ -230,14 +229,10 @@ elif page == "Search Bus":
 
         st.subheader("📍 Latest Bus Location")
 
-        if st.button(
-            "🔄 Refresh Bus Location",
-            key="refresh_passenger_location"
-        ):
+        if st.button("🔄 Refresh Bus Location"):
             st.rerun()
 
         try:
-
             location_response = (
                 supabase.table("bus_locations")
                 .select("*")
@@ -254,10 +249,7 @@ elif page == "Search Bus":
 
                 st.success("Latest GPS location available.")
 
-                st.write(
-                    "**Last Updated:**",
-                    location["updated_at"]
-                )
+                st.write("**Last Updated:**", location["updated_at"])
 
                 bus_map = folium.Map(
                     location=[latitude, longitude],
@@ -268,10 +260,7 @@ elif page == "Search Bus":
                 folium.Marker(
                     [latitude, longitude],
                     tooltip=bus["bus_number"],
-                    popup=(
-                        "Bus: " + bus["bus_number"]
-                        + "<br>Latest available location"
-                    ),
+                    popup="Bus: " + bus["bus_number"],
                     icon=folium.Icon(
                         color="red",
                         icon="bus",
@@ -305,88 +294,139 @@ elif page == "Search Bus":
                     "The driver has not shared GPS location yet."
                 )
 
-        except Exception as error:
+        except Exception as e:
             st.error("Unable to retrieve bus location.")
-            st.caption(str(error))
+            st.caption(str(e))
 
 
 # ==========================================
-# REPORT DELAY
-# ==========================================
-
-
-# ==========================================
-# REPORT DELAY
+# REPORT DELAY - CORRECTED
 # ==========================================
 
 elif page == "Report Delay":
 
     st.header("⏰ Report Bus Delay")
 
-    with st.form("delay_report_form"):
+    st.write(
+        "Passengers can report delays by entering the bus number "
+        "and describing the problem."
+    )
 
-        bus_number = st.text_input(
-            "Bus Number",
+    with st.form("delay_report_form", clear_on_submit=True):
+
+        delay_bus_number = st.text_input(
+            "Enter Bus Number",
             placeholder="Example: MYS001"
         )
 
-        description = st.text_area(
-            "Describe the delay"
+        delay_description = st.text_area(
+            "Describe the Delay",
+            placeholder="Example: Bus is delayed by 20 minutes."
         )
 
         submit_delay = st.form_submit_button(
-            "Submit Delay Report"
+            "Submit Delay Report",
+            use_container_width=True
         )
 
     if submit_delay:
 
-        if bus_number.strip():
+        if not delay_bus_number.strip():
+            st.warning("Please enter the bus number.")
 
-            try:
-                supabase.table("delay_reports").insert({
-                    "bus_number": bus_number.strip().upper(),
-                    "description": description.strip()
-                }).execute()
-
-            except Exception as e:
-                st.error(f"Delay Report Error: {e}")
+        elif not delay_description.strip():
+            st.warning("Please describe the delay.")
 
         else:
-            st.warning("Enter the bus number.")
+
+            try:
+
+                bus_check = (
+                    supabase.table("buses")
+                    .select("id")
+                    .eq(
+                        "bus_number",
+                        delay_bus_number.strip().upper()
+                    )
+                    .execute()
+                )
+
+                if not bus_check.data:
+
+                    st.error(
+                        "Bus number not found. Please enter a valid bus number."
+                    )
+
+                else:
+
+                    supabase.table("delay_reports").insert({
+                        "bus_number": delay_bus_number.strip().upper(),
+                        "description": delay_description.strip()
+                    }).execute()
+
+                    st.success(
+                        "✅ Your delay report was submitted successfully!"
+                    )
+
+            except Exception as e:
+
+                st.error("Unable to submit your delay report.")
+
+                st.caption(
+                    "Database error: " + str(e)
+                )
 
 
 # ==========================================
-# FEEDBACK
+# FEEDBACK - CORRECTED
 # ==========================================
 
 elif page == "Feedback":
 
     st.header("💬 Passenger Feedback")
 
-    with st.form("feedback_form"):
+    st.write(
+        "Share your suggestions and experience "
+        "to help us improve the bus tracking system."
+    )
 
-        message = st.text_area("Enter your feedback")
+    with st.form("feedback_form", clear_on_submit=True):
+
+        feedback_message = st.text_area(
+            "Enter Your Feedback",
+            placeholder="Write your suggestions or experience here..."
+        )
 
         submit_feedback = st.form_submit_button(
-            "Submit Feedback"
+            "Submit Feedback",
+            use_container_width=True
         )
 
     if submit_feedback:
 
-        if message.strip():
+        if not feedback_message.strip():
 
-            try:
-                supabase.table("feedback").insert({
-                    "message": message.strip()
-                }).execute()
-
-                st.success("Thank you for your feedback!")
-
-            except Exception:
-                st.error("Unable to submit feedback.")
+            st.warning("Please enter your feedback before submitting.")
 
         else:
-            st.warning("Please enter your feedback.")
+
+            try:
+
+                supabase.table("feedback").insert({
+                    "message": feedback_message.strip()
+                }).execute()
+
+                st.success(
+                    "✅ Thank you! Your feedback was submitted successfully."
+                )
+
+            except Exception as e:
+
+                st.error("Unable to submit your feedback.")
+
+                st.caption(
+                    "Database error: " + str(e)
+                )
 
 
 # ==========================================
@@ -727,11 +767,12 @@ elif page == "Admin Login":
 
                         st.success("Bus added successfully!")
 
-                    except Exception:
+                    except Exception as e:
 
                         st.error(
-                            "Unable to add bus. Check for duplicate bus numbers."
+                            "Unable to add bus."
                         )
+                        st.caption(str(e))
 
                 else:
 
@@ -745,96 +786,108 @@ elif page == "Admin Login":
 
             st.subheader("Edit Bus Information")
 
-            response = (
-                admin_client.table("buses")
-                .select("*")
-                .execute()
-            )
+            try:
 
-            if response.data:
-
-                bus_numbers = [
-                    bus["bus_number"]
-                    for bus in response.data
-                ]
-
-                selected = st.selectbox(
-                    "Select Bus",
-                    bus_numbers
+                response = (
+                    admin_client.table("buses")
+                    .select("*")
+                    .execute()
                 )
 
-                bus = next(
-                    item for item in response.data
-                    if item["bus_number"] == selected
-                )
+                if response.data:
 
-                with st.form("edit_bus_form"):
-
-                    number = st.text_input(
-                        "Bus Number",
+                    bus_numbers = [
                         bus["bus_number"]
+                        for bus in response.data
+                    ]
+
+                    selected = st.selectbox(
+                        "Select Bus",
+                        bus_numbers
                     )
 
-                    start = st.text_input(
-                        "Starting Point",
-                        bus["starting_point"]
+                    bus = next(
+                        item for item in response.data
+                        if item["bus_number"] == selected
                     )
 
-                    destination = st.text_input(
-                        "Destination",
-                        bus["destination"]
-                    )
+                    with st.form("edit_bus_form"):
 
-                    route = st.text_area(
-                        "Route",
-                        bus["route"]
-                    )
+                        number = st.text_input(
+                            "Bus Number",
+                            bus["bus_number"]
+                        )
 
-                    departure = st.time_input(
-                        "Departure Time",
-                        datetime.strptime(
-                            bus["departure_time"][:8],
-                            "%H:%M:%S"
-                        ).time()
-                    )
+                        start = st.text_input(
+                            "Starting Point",
+                            bus["starting_point"]
+                        )
 
-                    arrival = st.time_input(
-                        "Arrival Time",
-                        datetime.strptime(
-                            bus["arrival_time"][:8],
-                            "%H:%M:%S"
-                        ).time()
-                    )
+                        destination = st.text_input(
+                            "Destination",
+                            bus["destination"]
+                        )
 
-                    update_bus_clicked = st.form_submit_button(
-                        "Update Bus"
-                    )
+                        route = st.text_area(
+                            "Route",
+                            bus["route"]
+                        )
 
-                if update_bus_clicked:
+                        departure = st.time_input(
+                            "Departure Time",
+                            datetime.strptime(
+                                bus["departure_time"][:8],
+                                "%H:%M:%S"
+                            ).time()
+                        )
 
-                    try:
+                        arrival = st.time_input(
+                            "Arrival Time",
+                            datetime.strptime(
+                                bus["arrival_time"][:8],
+                                "%H:%M:%S"
+                            ).time()
+                        )
 
-                        admin_client.table("buses").update({
-                            "bus_number": number.strip().upper(),
-                            "starting_point": start.strip(),
-                            "destination": destination.strip(),
-                            "route": route.strip(),
-                            "departure_time": str(departure),
-                            "arrival_time": str(arrival)
-                        }).eq(
-                            "id",
-                            bus["id"]
-                        ).execute()
+                        update_bus_clicked = st.form_submit_button(
+                            "Update Bus"
+                        )
 
-                        st.success("Bus updated successfully!")
+                    if update_bus_clicked:
 
-                    except Exception:
+                        if not all([
+                            number.strip(),
+                            start.strip(),
+                            destination.strip(),
+                            route.strip()
+                        ]):
 
-                        st.error("Unable to update bus.")
+                            st.warning("Fill all bus details.")
 
-            else:
+                        else:
 
-                st.info("No buses available.")
+                            admin_client.table("buses").update({
+                                "bus_number": number.strip().upper(),
+                                "starting_point": start.strip(),
+                                "destination": destination.strip(),
+                                "route": route.strip(),
+                                "departure_time": str(departure),
+                                "arrival_time": str(arrival)
+                            }).eq(
+                                "id",
+                                bus["id"]
+                            ).execute()
+
+                            st.success("Bus updated successfully!")
+
+                else:
+
+                    st.info("No buses available.")
+
+            except Exception as e:
+
+                st.error("Unable to load or update bus information.")
+                st.caption(str(e))
 
         # ==================================
         # DELETE BUS
@@ -844,33 +897,33 @@ elif page == "Admin Login":
 
             st.subheader("Delete Bus")
 
-            response = (
-                admin_client.table("buses")
-                .select("*")
-                .execute()
-            )
+            try:
 
-            if response.data:
-
-                numbers = [
-                    bus["bus_number"]
-                    for bus in response.data
-                ]
-
-                selected = st.selectbox(
-                    "Select Bus to Delete",
-                    numbers
+                response = (
+                    admin_client.table("buses")
+                    .select("*")
+                    .execute()
                 )
 
-                confirm = st.checkbox(
-                    "I confirm that I want to delete this bus."
-                )
+                if response.data:
 
-                if st.button("Delete Bus"):
+                    numbers = [
+                        bus["bus_number"]
+                        for bus in response.data
+                    ]
 
-                    if confirm:
+                    selected = st.selectbox(
+                        "Select Bus to Delete",
+                        numbers
+                    )
 
-                        try:
+                    confirm = st.checkbox(
+                        "I confirm that I want to delete this bus."
+                    )
+
+                    if st.button("Delete Bus"):
+
+                        if confirm:
 
                             admin_client.table("buses").delete().eq(
                                 "bus_number",
@@ -879,12 +932,17 @@ elif page == "Admin Login":
 
                             st.success("Bus deleted successfully!")
 
-                        except Exception:
+                        else:
 
-                            st.error("Unable to delete bus.")
+                            st.warning(
+                                "Please confirm before deleting."
+                            )
 
-                    else:
+                else:
 
-                        st.warning(
-                            "Please confirm before deleting."
-                        )
+                    st.info("No buses available.")
+
+            except Exception as e:
+
+                st.error("Unable to delete bus.")
+                st.caption(str(e))
