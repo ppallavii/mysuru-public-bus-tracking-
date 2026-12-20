@@ -3,3 +3,4 @@ supabase
 streamlit-folium
 folium
 pandas
+streamlit-geolocation
