@@ -314,6 +314,11 @@ elif page == "Search Bus":
 # REPORT DELAY
 # ==========================================
 
+
+# ==========================================
+# REPORT DELAY
+# ==========================================
+
 elif page == "Report Delay":
 
     st.header("⏰ Report Bus Delay")
@@ -343,9 +348,7 @@ elif page == "Report Delay":
                     "description": description.strip()
                 }).execute()
 
-                st.success(
-                    "Delay report submitted successfully!"
-                )
+                st.success("Delay report submitted successfully!")
 
             except Exception:
                 st.error("Unable to submit delay report.")
@@ -364,9 +367,7 @@ elif page == "Feedback":
 
     with st.form("feedback_form"):
 
-        message = st.text_area(
-            "Enter your feedback"
-        )
+        message = st.text_area("Enter your feedback")
 
         submit_feedback = st.form_submit_button(
             "Submit Feedback"
@@ -381,9 +382,7 @@ elif page == "Feedback":
                     "message": message.strip()
                 }).execute()
 
-                st.success(
-                    "Thank you for your feedback!"
-                )
+                st.success("Thank you for your feedback!")
 
             except Exception:
                 st.error("Unable to submit feedback.")
@@ -514,8 +513,8 @@ elif page == "Driver Login":
                 )
 
                 st.warning(
-                    "Keep this driver page open while sharing GPS. "
-                    "Background tracking may stop when the browser "
+                    "Keep this page open while sharing GPS. "
+                    "Background tracking may stop if the browser "
                     "is minimized or the phone is locked."
                 )
 
