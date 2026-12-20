@@ -1,11 +1,15 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import folium
+import json
+from pathlib import Path
+from datetime import datetime
 from streamlit_folium import st_folium
-from streamlit_geolocation import streamlit_geolocation
 from supabase import create_client
-from datetime import datetime, timezone
 
-# ---------------- PAGE SETTINGS ----------------
+# ==========================================
+# PAGE SETTINGS
+# ==========================================
 
 st.set_page_config(
     page_title="Mysuru Public Bus Tracking System",
@@ -13,7 +17,9 @@ st.set_page_config(
     layout="wide"
 )
 
-# ---------------- DATABASE CONNECTION ----------------
+# ==========================================
+# DATABASE CONNECTION
+# ==========================================
 
 @st.cache_resource
 def connect_supabase():
@@ -24,33 +30,38 @@ def connect_supabase():
 
 supabase = connect_supabase()
 
-# ---------------- SESSION ----------------
+# ==========================================
+# SESSION SETTINGS
+# ==========================================
 
-if "user_client" not in st.session_state:
-    st.session_state.user_client = None
+defaults = {
+    "user_client": None,
+    "user_role": None,
+    "user_email": None,
+    "assigned_bus": None,
+    "driver_token": None
+}
 
-if "user_role" not in st.session_state:
-    st.session_state.user_role = None
+for key, value in defaults.items():
+    if key not in st.session_state:
+        st.session_state[key] = value
 
-if "user_email" not in st.session_state:
-    st.session_state.user_email = None
-
-if "assigned_bus" not in st.session_state:
-    st.session_state.assigned_bus = None
-
-
-# ---------------- TITLE ----------------
+# ==========================================
+# WEBSITE HEADER
+# ==========================================
 
 st.title("🚌 Mysuru Public Bus Tracking System")
 
 st.write(
-    "Track public buses, check routes and view "
-    "the latest bus locations in Mysuru."
+    "Track public buses in Mysuru, check routes, "
+    "view bus locations and report delays."
 )
 
 st.divider()
 
-# ---------------- NAVIGATION ----------------
+# ==========================================
+# NAVIGATION
+# ==========================================
 
 st.sidebar.title("🚌 Navigation")
 
@@ -66,10 +77,9 @@ page = st.sidebar.radio(
     ]
 )
 
-
-# ==================================================
+# ==========================================
 # HOME
-# ==================================================
+# ==========================================
 
 if page == "Home":
 
@@ -78,24 +88,30 @@ if page == "Home":
     st.write("Available Bus Information")
 
     try:
-        response = supabase.table("buses").select("*").execute()
+        response = (
+            supabase.table("buses")
+            .select("*")
+            .order("bus_number")
+            .execute()
+        )
 
         if response.data:
+
             st.dataframe(
                 response.data,
                 use_container_width=True,
                 hide_index=True
             )
+
         else:
             st.info("No buses available.")
 
     except Exception:
         st.error("Unable to load bus information.")
 
-
-# ==================================================
+# ==========================================
 # SEARCH BUS
-# ==================================================
+# ==========================================
 
 elif page == "Search Bus":
 
@@ -108,10 +124,14 @@ elif page == "Search Bus":
         if bus_number.strip():
 
             try:
+
                 response = (
                     supabase.table("buses")
                     .select("*")
-                    .eq("bus_number", bus_number.strip().upper())
+                    .eq(
+                        "bus_number",
+                        bus_number.strip().upper()
+                    )
                     .execute()
                 )
 
@@ -128,14 +148,16 @@ elif page == "Search Bus":
                     st.write("Departure:", bus["departure_time"])
                     st.write("Arrival:", bus["arrival_time"])
 
+                    st.divider()
+
+                    st.subheader("📍 Live Bus Location")
+
                     location_response = (
                         supabase.table("bus_locations")
                         .select("*")
                         .eq("bus_id", bus["id"])
                         .execute()
                     )
-
-                    st.subheader("📍 Bus Location")
 
                     if location_response.data:
 
@@ -159,64 +181,80 @@ elif page == "Search Bus":
                         folium.Marker(
                             [latitude, longitude],
                             tooltip=bus["bus_number"],
-                            popup="Bus Location",
-                            icon=folium.Icon(color="red", icon="bus")
+                            popup="Current Bus Location",
+                            icon=folium.Icon(
+                                color="red",
+                                icon="bus",
+                                prefix="fa"
+                            )
                         ).add_to(bus_map)
 
                         st_folium(
                             bus_map,
-                            width=700,
+                            width=750,
                             height=450
                         )
 
+                        st.caption(
+                            "Search again to retrieve the latest saved location."
+                        )
+
                     else:
+
                         st.warning(
                             "The driver has not shared GPS location yet."
                         )
 
                 else:
+
                     st.warning("Bus not found.")
 
             except Exception:
+
                 st.error("Unable to search for the bus.")
 
         else:
-            st.warning("Enter a bus number.")
 
+            st.warning("Please enter a bus number.")
 
-# ==================================================
+# ==========================================
 # REPORT DELAY
-# ==================================================
+# ==========================================
 
 elif page == "Report Delay":
 
     st.header("⏰ Report Bus Delay")
 
     bus_number = st.text_input("Bus Number")
-    description = st.text_area("Describe the delay")
+
+    description = st.text_area(
+        "Describe the delay"
+    )
 
     if st.button("Submit Delay Report"):
 
         if bus_number.strip():
 
             try:
+
                 supabase.table("delay_reports").insert({
                     "bus_number": bus_number.strip().upper(),
                     "description": description
                 }).execute()
 
-                st.success("Delay report submitted!")
+                st.success("Delay report submitted successfully!")
 
             except Exception:
-                st.error("Unable to submit report.")
+
+                st.error("Unable to submit delay report.")
 
         else:
-            st.warning("Enter a bus number.")
 
+            st.warning("Enter the bus number.")
 
-# ==================================================
+# ==========================================
 # FEEDBACK
-# ==================================================
+# ==========================================
 
 elif page == "Feedback":
 
@@ -229,6 +267,7 @@ elif page == "Feedback":
         if message.strip():
 
             try:
+
                 supabase.table("feedback").insert({
                     "message": message
                 }).execute()
@@ -236,15 +275,16 @@ elif page == "Feedback":
                 st.success("Thank you for your feedback!")
 
             except Exception:
+
                 st.error("Unable to submit feedback.")
 
         else:
-            st.warning("Enter your feedback.")
 
+            st.warning("Please enter your feedback.")
 
-# ==================================================
-# DRIVER LOGIN AND GPS
-# ==================================================
+# ==========================================
+# DRIVER LOGIN
+# ==========================================
 
 elif page == "Driver Login":
 
@@ -262,6 +302,7 @@ elif page == "Driver Login":
         if st.button("Driver Login"):
 
             try:
+
                 driver_client = create_client(
                     st.secrets["SUPABASE_URL"],
                     st.secrets["SUPABASE_KEY"]
@@ -272,12 +313,10 @@ elif page == "Driver Login":
                     "password": password
                 })
 
-                user_id = login.user.id
-
                 profile = (
                     driver_client.table("profiles")
                     .select("role, assigned_bus_id")
-                    .eq("id", user_id)
+                    .eq("id", login.user.id)
                     .execute()
                 )
 
@@ -288,21 +327,34 @@ elif page == "Driver Login":
                 ):
 
                     st.session_state.user_client = driver_client
+
                     st.session_state.user_role = "driver"
+
                     st.session_state.user_email = email
+
                     st.session_state.assigned_bus = (
                         profile.data[0]["assigned_bus_id"]
                     )
 
-                    st.success("Driver login successful!")
+                    st.session_state.driver_token = (
+                        login.session.access_token
+                    )
+
                     st.rerun()
 
                 else:
+
                     driver_client.auth.sign_out()
-                    st.error("Driver account is not assigned to a bus.")
+
+                    st.error(
+                        "This driver account is not assigned to a bus."
+                    )
 
             except Exception:
-                st.error("Invalid driver email or password.")
+
+                st.error(
+                    "Login failed. Check your email and password."
+                )
 
     else:
 
@@ -310,104 +362,94 @@ elif page == "Driver Login":
 
         st.success("Driver logged in successfully!")
 
-        st.write("Driver:", st.session_state.user_email)
-
-        bus_response = (
-            supabase.table("buses")
-            .select("*")
-            .eq("id", st.session_state.assigned_bus)
-            .execute()
+        st.write(
+            "Driver Email:",
+            st.session_state.user_email
         )
 
-        if bus_response.data:
+        try:
 
-            bus = bus_response.data[0]
-
-            st.subheader("Your Assigned Bus")
-
-            st.info(
-                f"Bus Number: {bus['bus_number']}"
+            bus_response = (
+                driver_client.table("buses")
+                .select("*")
+                .eq(
+                    "id",
+                    st.session_state.assigned_bus
+                )
+                .execute()
             )
 
-            st.write("Route:", bus["route"])
+            if bus_response.data:
 
-            st.divider()
+                bus = bus_response.data[0]
 
-            st.subheader("📍 Share Your GPS Location")
+                st.subheader("Your Assigned Bus")
 
-            st.write(
-                "Allow location access when your browser asks."
-            )
+                st.info(
+                    f"Bus Number: {bus['bus_number']}"
+                )
 
-            location = streamlit_geolocation()
+                st.write("Route:", bus["route"])
 
-            if (
-                location
-                and location.get("latitude") is not None
-                and location.get("longitude") is not None
-            ):
+                st.divider()
 
-                latitude = location["latitude"]
-                longitude = location["longitude"]
+                st.subheader("📍 Continuous GPS Tracking")
 
-                try:
+                st.write(
+                    "Press START GPS and allow location permission."
+                )
 
-                    existing = (
-                        driver_client.table("bus_locations")
-                        .select("bus_id")
-                        .eq("bus_id", st.session_state.assigned_bus)
-                        .execute()
+                gps_file = (
+                    Path(__file__).parent / "gps_tracker.html"
+                )
+
+                if gps_file.exists():
+
+                    html_code = gps_file.read_text(
+                        encoding="utf-8"
                     )
 
-                    gps_data = {
-                        "bus_id": st.session_state.assigned_bus,
-                        "latitude": latitude,
-                        "longitude": longitude,
-                        "updated_at": datetime.now(
-                            timezone.utc
-                        ).isoformat()
-                    }
-
-                    if existing.data:
-
-                        driver_client.table("bus_locations").update(
-                            gps_data
-                        ).eq(
-                            "bus_id",
-                            st.session_state.assigned_bus
-                        ).execute()
-
-                    else:
-
-                        driver_client.table("bus_locations").insert(
-                            gps_data
-                        ).execute()
-
-                    st.success("GPS location saved successfully!")
-
-                    st.write("Latitude:", latitude)
-                    st.write("Longitude:", longitude)
-
-                    st.info(
-                        "Your latest location is now available "
-                        "to passengers."
+                    html_code = html_code.replace(
+                        '"__SUPABASE_URL__"',
+                        json.dumps(st.secrets["SUPABASE_URL"])
                     )
 
-                except Exception:
+                    html_code = html_code.replace(
+                        '"__SUPABASE_KEY__"',
+                        json.dumps(st.secrets["SUPABASE_KEY"])
+                    )
+
+                    html_code = html_code.replace(
+                        '"__ACCESS_TOKEN__"',
+                        json.dumps(
+                            st.session_state.driver_token
+                        )
+                    )
+
+                    html_code = html_code.replace(
+                        "__BUS_ID__",
+                        str(bus["id"])
+                    )
+
+                    components.html(
+                        html_code,
+                        height=300,
+                        scrolling=False
+                    )
+
+                else:
+
                     st.error(
-                        "Unable to save GPS location. "
-                        "Check your driver permissions."
+                        "gps_tracker.html file not found in GitHub."
                     )
 
             else:
-                st.warning(
-                    "Press the location button above and allow GPS access."
-                )
 
-            st.caption(
-                "To update your location, press the location button "
-                "again as the bus moves."
-            )
+                st.error("Assigned bus not found.")
+
+        except Exception:
+
+            st.error("Unable to load driver information.")
 
         if st.button("Driver Logout"):
 
@@ -417,13 +459,13 @@ elif page == "Driver Login":
             st.session_state.user_role = None
             st.session_state.user_email = None
             st.session_state.assigned_bus = None
+            st.session_state.driver_token = None
 
             st.rerun()
 
-
-# ==================================================
-# ADMIN LOGIN AND DASHBOARD
-# ==================================================
+# ==========================================
+# ADMIN LOGIN
+# ==========================================
 
 elif page == "Admin Login":
 
@@ -459,20 +501,25 @@ elif page == "Admin Login":
                     .execute()
                 )
 
-                if profile.data and profile.data[0]["role"] == "admin":
+                if (
+                    profile.data
+                    and profile.data[0]["role"] == "admin"
+                ):
 
                     st.session_state.user_client = admin_client
                     st.session_state.user_role = "admin"
                     st.session_state.user_email = email
 
-                    st.success("Admin login successful!")
                     st.rerun()
 
                 else:
+
                     admin_client.auth.sign_out()
-                    st.error("You do not have Admin permission.")
+
+                    st.error("Admin permission not found.")
 
             except Exception:
+
                 st.error("Invalid Admin email or password.")
 
     else:
@@ -489,6 +536,7 @@ elif page == "Admin Login":
             st.session_state.user_role = None
             st.session_state.user_email = None
             st.session_state.assigned_bus = None
+            st.session_state.driver_token = None
 
             st.rerun()
 
@@ -496,10 +544,16 @@ elif page == "Admin Login":
 
         operation = st.selectbox(
             "Select Operation",
-            ["Add Bus", "Edit Bus", "Delete Bus"]
+            [
+                "Add Bus",
+                "Edit Bus",
+                "Delete Bus"
+            ]
         )
 
+        # ----------------------------------
         # ADD BUS
+        # ----------------------------------
 
         if operation == "Add Bus":
 
@@ -509,32 +563,49 @@ elif page == "Admin Login":
             start = st.text_input("Starting Point")
             destination = st.text_input("Destination")
             route = st.text_area("Route")
+
             departure = st.time_input("Departure Time")
             arrival = st.time_input("Arrival Time")
 
             if st.button("Add Bus"):
 
-                try:
+                if all([
+                    number.strip(),
+                    start.strip(),
+                    destination.strip(),
+                    route.strip()
+                ]):
 
-                    admin_client.table("buses").insert({
-                        "bus_number": number.strip().upper(),
-                        "starting_point": start,
-                        "destination": destination,
-                        "route": route,
-                        "departure_time": str(departure),
-                        "arrival_time": str(arrival)
-                    }).execute()
+                    try:
 
-                    st.success("Bus added successfully!")
+                        admin_client.table("buses").insert({
+                            "bus_number": number.strip().upper(),
+                            "starting_point": start,
+                            "destination": destination,
+                            "route": route,
+                            "departure_time": str(departure),
+                            "arrival_time": str(arrival)
+                        }).execute()
 
-                except Exception:
-                    st.error("Unable to add bus.")
+                        st.success("Bus added successfully!")
 
+                    except Exception:
+
+                        st.error(
+                            "Unable to add bus. Check for duplicate bus numbers."
+                        )
+
+                else:
+
+                    st.warning("Fill all bus details.")
+
+        # ----------------------------------
         # EDIT BUS
+        # ----------------------------------
 
         elif operation == "Edit Bus":
 
-            st.subheader("Edit Bus")
+            st.subheader("Edit Bus Information")
 
             response = (
                 admin_client.table("buses")
@@ -545,7 +616,8 @@ elif page == "Admin Login":
             if response.data:
 
                 bus_numbers = [
-                    bus["bus_number"] for bus in response.data
+                    bus["bus_number"]
+                    for bus in response.data
                 ]
 
                 selected = st.selectbox(
@@ -605,17 +677,24 @@ elif page == "Admin Login":
                             "route": route,
                             "departure_time": str(departure),
                             "arrival_time": str(arrival)
-                        }).eq("id", bus["id"]).execute()
+                        }).eq(
+                            "id",
+                            bus["id"]
+                        ).execute()
 
                         st.success("Bus updated successfully!")
 
                     except Exception:
+
                         st.error("Unable to update bus.")
 
             else:
+
                 st.info("No buses available.")
 
+        # ----------------------------------
         # DELETE BUS
+        # ----------------------------------
 
         elif operation == "Delete Bus":
 
@@ -630,7 +709,8 @@ elif page == "Admin Login":
             if response.data:
 
                 numbers = [
-                    bus["bus_number"] for bus in response.data
+                    bus["bus_number"]
+                    for bus in response.data
                 ]
 
                 selected = st.selectbox(
@@ -638,18 +718,27 @@ elif page == "Admin Login":
                     numbers
                 )
 
+                confirm = st.checkbox(
+                    "I confirm that I want to delete this bus."
+                )
+
                 if st.button("Delete Bus"):
 
-                    try:
+                    if confirm:
 
-                        admin_client.table("buses").delete().eq(
-                            "bus_number", selected
-                        ).execute()
+                        try:
 
-                        st.success("Bus deleted successfully!")
+                            admin_client.table("buses").delete().eq(
+                                "bus_number",
+                                selected
+                            ).execute()
 
-                    except Exception:
-                        st.error("Unable to delete bus.")
+                            st.success("Bus deleted successfully!")
 
-            else:
-                st.info("No buses available.")
+                        except Exception:
+
+                            st.error("Unable to delete bus.")
+
+                    else:
+
+                        st.warning("Please confirm before deleting.")
