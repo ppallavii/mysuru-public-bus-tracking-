@@ -348,10 +348,8 @@ elif page == "Report Delay":
                     "description": description.strip()
                 }).execute()
 
-                st.success("Delay report submitted successfully!")
-
-            except Exception:
-                st.error("Unable to submit delay report.")
+            except Exception as e:
+                st.error(f"Delay Report Error: {e}")
 
         else:
             st.warning("Enter the bus number.")
