@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Driver GPS Tracking</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 15px;
+        }
+
+        button {
+            padding: 13px 25px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            margin: 8px;
+            cursor: pointer;
+        }
+
+        #start {
+            background: green;
+            color: white;
+        }
+
+        #stop {
+            background: red;
+            color: white;
+        }
+
+        #status {
+            font-weight: bold;
+            margin-top: 15px;
+        }
+    </style>
+</head>
+
+<body>
+
+<h3>📍 Driver GPS Tracking</h3>
+
+<button id="start">START GPS</button>
+<button id="stop">STOP GPS</button>
+
+<p id="status">GPS is OFF</p>
+<p id="coordinates"></p>
+<p id="updated"></p>
+
+<script>
+let watchId = null;
+
+const status = document.getElementById("status");
+const coordinates = document.getElementById("coordinates");
+const updated = document.getElementById("updated");
+
+const config = {
+    url: "__SUPABASE_URL__",
+    key: "__SUPABASE_KEY__",
+    token: "__ACCESS_TOKEN__",
+    busId: __BUS_ID__
+};
+
+document.getElementById("start").onclick = function () {
+
+    if (!navigator.geolocation) {
+        status.innerText = "GPS is not supported.";
+        return;
+    }
+
+    if (watchId !== null) {
+        return;
+    }
+
+    status.innerText = "Requesting GPS permission...";
+
+    watchId = navigator.geolocation.watchPosition(
+
+        async function (position) {
+
+            const latitude = position.coords.latitude;
+            const longitude = position.coords.longitude;
+
+            coordinates.innerText =
+                "Latitude: " + latitude +
+                "\nLongitude: " + longitude;
+
+            updated.innerText =
+                "Last updated: " + new Date().toLocaleTimeString();
+
+            status.innerText = "🟢 GPS ACTIVE - Sending location";
+
+            try {
+
+                const response = await fetch(
+                    config.url +
+                    "/rest/v1/bus_locations?on_conflict=bus_id",
+                    {
+                        method: "POST",
+
+                        headers: {
+                            "apikey": config.key,
+                            "Authorization": "Bearer " + config.token,
+                            "Content-Type": "application/json",
+                            "Prefer": "resolution=merge-duplicates,return=minimal"
+                        },
+
+                        body: JSON.stringify({
+                            bus_id: config.busId,
+                            latitude: latitude,
+                            longitude: longitude,
+                            updated_at: new Date().toISOString()
+                        })
+                    }
+                );
+
+                if (!response.ok) {
+                    status.innerText =
+                        "GPS detected, but database update failed: " +
+                        response.status;
+                }
+
+            } catch (error) {
+                status.innerText = "Internet connection problem.";
+            }
+
+        },
+
+        function (error) {
+
+            status.innerText =
+                "GPS Error: " + error.message;
+
+        },
+
+        {
+            enableHighAccuracy: true,
+            maximumAge: 0,
+            timeout: 20000
+        }
+    );
+};
+
+document.getElementById("stop").onclick = function () {
+
+    if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+    }
+
+    status.innerText = "🔴 GPS STOPPED";
+};
+
+</script>
+
+</body>
+</html>
